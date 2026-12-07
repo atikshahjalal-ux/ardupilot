@@ -974,6 +974,26 @@ extern "C"
         CH_IRQ_EPILOGUE();
     }
 #endif
+
+// Accessing TEC, REC and Bus State registers for STM32F4 (bxCAN)
+uint16_t ChibiOS::CANIface::get_tec(uint8_t iface_num) {
+    if (can_ == nullptr) return 0;
+    // bxCAN: Transmit Error Counter (TEC) is located in ESR bits [23:16]
+    return (can_->ESR >> 16) & 0xFF; 
+}
+
+uint16_t ChibiOS::CANIface::get_rec(uint8_t iface_num) {
+    if (can_ == nullptr) return 0;
+    // bxCAN: Receive Error Counter (REC) is located in ESR bits [31:24]
+    return (can_->ESR >> 24) & 0xFF;  
+}
+
+uint16_t ChibiOS::CANIface::get_bus_state(uint8_t iface_num) {
+    if (can_ == nullptr) return 0;
+    // bxCAN: LEC (Last Error Code) bits are [6:4], BOFF (Bus-Off) is bit 2, EPVF (Error Passive) is bit 1
+    // We map a lightweight mask to capture states: BOFF and EPVF flags
+    return (can_->ESR & 0x06) >> 1;  
+}
     
 } // extern "C"
 

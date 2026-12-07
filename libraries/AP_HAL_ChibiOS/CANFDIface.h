@@ -246,6 +246,11 @@ public:
     // register. Indexed by locical interface number
     static constexpr CanType* const Can[HAL_NUM_CAN_IFACES] = { HAL_CAN_BASE_LIST };
 
+    // Accessing functions of the TEC, REC and Bus State registers
+    uint16_t get_tec(uint8_t iface_num) override;
+    uint16_t get_rec(uint8_t iface_num) override;
+    uint16_t get_bus_state(uint8_t iface_num) override;
+
 protected:
     bool add_to_rx_queue(const CanRxItem &rx_item) override {
         return rx_queue_.push(rx_item);

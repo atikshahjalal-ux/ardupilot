@@ -49,6 +49,9 @@ public:
     // add a new buffer to this sensor
     ScriptingCANBuffer* add_buffer(uint32_t buffer_len);
 
+    // section of class ScriptingCANSensor for TEC, REC and Bus State registers
+    uint8_t get_driver_idx() const { return _driver_index; }
+
 private:
 
     HAL_Semaphore sem;
@@ -79,6 +82,63 @@ public:
 
     // Add a filter to this buffer
     bool add_filter(uint32_t mask, uint32_t value);
+
+    /*/ Getting TEC, REC, and Bus state register access via our new public wrapper helper
+        uint16_t get_tec() { 
+        extern const AP_HAL::HAL &hal;
+        uint8_t idx = sensor.get_driver_idx();
+        return hal.can[idx]->get_tec(idx); 
+    }
+    uint16_t get_rec() { 
+        extern const AP_HAL::HAL &hal;
+        uint8_t idx = sensor.get_driver_idx();
+        return hal.can[idx]->get_rec(idx); 
+    }
+    uint16_t get_bus_state() { 
+        extern const AP_HAL::HAL &hal;
+        uint8_t idx = sensor.get_driver_idx();
+        return hal.can[idx]->get_bus_state(idx); 
+    } */
+
+
+
+    /**
+ * Global wrapper to read the Transmit Error Counter (TEC) for a specific CAN interface index.
+ * Maps to: singleton CAN method get_tec uint16_t uint8_t
+ 
+uint16_t AP_Scripting::get_tec(uint8_t idx) {
+    extern const AP_HAL::HAL &hal;
+    // Safety check to ensure the requested interface index exists and is initialized
+    if (idx >= HAL_NUM_CAN_IFACES || hal.can[idx] == nullptr) {
+        return 0;
+    }
+    return hal.can[idx]->get_tec(idx);
+} */
+
+/**
+ * Global wrapper to read the Receive Error Counter (REC) for a specific CAN interface index.
+ * Maps to: singleton CAN method get_rec uint16_t uint8_t
+ 
+uint16_t AP_Scripting::get_rec(uint8_t idx) {
+    extern const AP_HAL::HAL &hal;
+    if (idx >= HAL_NUM_CAN_IFACES || hal.can[idx] == nullptr) {
+        return 0;
+    }
+    return hal.can[idx]->get_rec(idx);
+} */
+
+/**
+ * Global wrapper to read the Protocol Status Register (PSR) Bus State for a specific CAN interface index.
+ * Maps to: singleton CAN method get_bus_state uint16_t uint8_t
+ 
+uint16_t AP_Scripting::get_bus_state(uint8_t idx) {
+    extern const AP_HAL::HAL &hal;
+    if (idx >= HAL_NUM_CAN_IFACES || hal.can[idx] == nullptr) {
+        return 0;
+    }
+    return hal.can[idx]->get_bus_state(idx);
+} */
+
 
 private:
 

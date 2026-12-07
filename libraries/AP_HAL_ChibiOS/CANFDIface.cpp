@@ -969,6 +969,23 @@ bool CANIface::select(bool &read, bool &write,
     return false;
 }
 
+// Accessing TEC, REC and Bus State registers
+// Change "CANIface" to "CANFDIface"
+uint16_t ChibiOS::CANFDIface::get_tec(uint8_t iface_num) {
+    if (can_ == nullptr) return 0;
+    return (can_->ECR >> 16) & 0xFF; 
+}
+
+uint16_t ChibiOS::CANFDIface::get_rec(uint8_t iface_num) {
+    if (can_ == nullptr) return 0;
+    return (can_->ECR >> 8) & 0xFF;  
+}
+
+uint16_t ChibiOS::CANFDIface::get_bus_state(uint8_t iface_num) {
+    if (can_ == nullptr) return 0;
+    return (can_->PSR >> 3) & 0x03;  
+}
+
 #if !defined(HAL_BOOTLOADER_BUILD)
 void CANIface::get_stats(ExpandingString &str)
 {

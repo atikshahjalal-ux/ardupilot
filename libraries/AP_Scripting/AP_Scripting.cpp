@@ -544,4 +544,56 @@ namespace AP {
     }
 }
 
+/**
+ * Global wrapper to read the Transmit Error Counter (TEC) for a specific CAN interface index.
+ */
+uint16_t AP_Scripting::get_tec(uint8_t idx) {
+    extern const AP_HAL::HAL &hal;
+    if (idx >= HAL_NUM_CAN_IFACES || hal.can[idx] == nullptr) return 0;
+    return hal.can[idx]->get_tec(idx);
+}
+
+/**
+ * Global wrapper to read the Receive Error Counter (REC) for a specific CAN interface index.
+ */
+uint16_t AP_Scripting::get_rec(uint8_t idx) {
+    extern const AP_HAL::HAL &hal;
+    if (idx >= HAL_NUM_CAN_IFACES || hal.can[idx] == nullptr) return 0;
+    return hal.can[idx]->get_rec(idx);
+}
+
+/**
+ * Global wrapper to read the Protocol Status Register (PSR) Bus State for a specific CAN interface index.
+ */
+uint16_t AP_Scripting::get_bus_state(uint8_t idx) {
+    extern const AP_HAL::HAL &hal;
+    if (idx >= HAL_NUM_CAN_IFACES || hal.can[idx] == nullptr) return 0;
+    return hal.can[idx]->get_bus_state(idx);
+}
+
+
+/**
+ * Injects a raw classical 8-byte CAN frame directly to the hardware mailboxes, 
+ * completely bypassing high-level protocol drivers (like DroneCAN).
+ 
+bool AP_Scripting::send_raw_frame_classical(uint8_t idx, uint32_t id, const uint8_t* data) {
+    extern const AP_HAL::HAL &hal;
+    if (idx >= HAL_NUM_CAN_IFACES || hal.can[idx] == nullptr || data == nullptr) {
+        return false;
+    }
+    
+    // Construct the native hardware packet structure
+    AP_HAL::CANFrame frame{};
+    frame.id = id | AP_HAL::CANFrame::FlagEFF; // Sets standard/extended frame layout definition
+    frame.dlc = 8;
+    memcpy(frame.data, data, 8);
+    
+    // Calculate an immediate transmission deadline (Current Time + 50,000 microseconds)
+    uint64_t tx_deadline = hal.scheduler->micros64() + 50000;
+    
+    // Send to hardware mailboxes with explicit deadline and 0 flags
+    // Returns greater than 0 if successfully pushed to the hardware transmission FIFO
+    return hal.can[idx]->send(frame, tx_deadline, 0) > 0;
+} */
+
 #endif  // AP_SCRIPTING_ENABLED

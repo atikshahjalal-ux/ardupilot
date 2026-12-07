@@ -182,6 +182,11 @@ public:
     // must be called on child class
     virtual int16_t receive(CANFrame& out_frame, uint64_t& out_ts_monotonic, CanIOFlags& out_flags);
 
+    // Accessing functions of the TEC, REC and Bus State registers
+    virtual uint16_t get_tec(uint8_t iface_num) { return 0; }
+    virtual uint16_t get_rec(uint8_t iface_num) { return 0; }
+    virtual uint16_t get_bus_state(uint8_t iface_num) { return 0; }
+
     //Return Total Error Count generated so far
     virtual uint32_t getErrorCount() const
     {

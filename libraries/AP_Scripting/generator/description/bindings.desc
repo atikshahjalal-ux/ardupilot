@@ -529,6 +529,9 @@ userdata Parameter method set_default boolean float'skip_check
 include AP_Scripting/AP_Scripting.h
 singleton AP_Scripting rename scripting
 singleton AP_Scripting method restart_all void
+singleton AP_Scripting method get_tec uint16_t uint8_t 0 5
+singleton AP_Scripting method get_rec uint16_t uint8_t 0 5
+singleton AP_Scripting method get_bus_state uint16_t uint8_t 0 5
 
 include AP_Mission/AP_Mission.h
 singleton AP_Mission depends AP_MISSION_ENABLED

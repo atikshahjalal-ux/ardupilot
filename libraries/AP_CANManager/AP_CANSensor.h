@@ -67,6 +67,7 @@ public:
 
 protected:
     void register_driver(AP_CAN::Protocol dtype);
+    uint8_t _driver_index;
 
 private:
     void loop();
@@ -74,7 +75,7 @@ private:
     const char *const _driver_name;
     const uint16_t _stack_size;
     bool _initialized;
-    uint8_t _driver_index;
+    // uint8_t _driver_index;
 
     // this is true when we are setup as an auxillary driver using CAN_Dn_PROTOCOL2
     bool is_aux_11bit_driver;
