@@ -248,6 +248,8 @@ void lua_scripts::load_all_scripts_in_dir(lua_State *L, const char *dirname) {
         return;
     }
     auto *d = AP::FS().opendir(dirname);
+    // DEBUG-EMI: temporary breadcrumb
+    GCS_SEND_TEXT(MAV_SEVERITY_INFO, "Lua: opendir(%s) %s", dirname, (d == nullptr) ? "FAILED" : "ok");
     if (d == nullptr) {
         // this disk_space check will return 0 if we don't have a real
         // filesystem (ie. no Posix or FatFs).  Do not warn in this case.
@@ -269,6 +271,8 @@ void lua_scripts::load_all_scripts_in_dir(lua_State *L, const char *dirname) {
             // starts with . (hidden file) or doesn't end in .lua
             continue;
         }
+        // DEBUG-EMI: temporary breadcrumb
+        GCS_SEND_TEXT(MAV_SEVERITY_INFO, "Lua: found script %s/%s", dirname, de->d_name);
 
         // FIXME: because chunk name fetching is not working we are allocating and storing an extra string we shouldn't need to
         size_t size = strlen(dirname) + strlen(de->d_name) + 2;
@@ -476,12 +480,16 @@ void *lua_scripts::alloc(void *ud, void *ptr, size_t osize, size_t nsize) {
 }
 
 void lua_scripts::run(void) {
+    // DEBUG-EMI: temporary breadcrumb
+    GCS_SEND_TEXT(MAV_SEVERITY_INFO, "Lua: run() entered, heap_avail=%d", (int)_heap.available());
     if (!_heap.available()) {
         GCS_SEND_TEXT(MAV_SEVERITY_CRITICAL, "Lua: Unable to allocate a heap");
         return;
     }
 
     lua_State *L = lua_newstate(alloc, NULL);
+    // DEBUG-EMI: temporary breadcrumb
+    GCS_SEND_TEXT(MAV_SEVERITY_INFO, "Lua: lua_newstate %s", (L == nullptr) ? "FAILED" : "ok");
     if (L == nullptr) {
         GCS_SEND_TEXT(MAV_SEVERITY_CRITICAL, "Lua: Couldn't allocate a lua state");
         return;
@@ -553,6 +561,14 @@ int lua_scripts::run_engine(lua_State *L) {
 #endif
     if (!loaded) {
         GCS_SEND_TEXT(MAV_SEVERITY_CRITICAL, "Lua: All directory's disabled see SCR_DIR_DISABLE");
+    }
+
+    {   // DEBUG-EMI: temporary breadcrumb - report how many scripts are queued to run
+        uint8_t n = 0;
+        for (script_info *s = scripts; s != nullptr; s = s->next) {
+            n++;
+        }
+        GCS_SEND_TEXT(MAV_SEVERITY_INFO, "Lua: run_engine loop start, %u script(s) queued", (unsigned)n);
     }
 
     uint32_t expansion_size = 0;

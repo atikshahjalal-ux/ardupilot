@@ -185,6 +185,7 @@ public:
     // Accessing functions of the TEC, REC and Bus State registers
     virtual uint16_t get_tec(uint8_t iface_num) { return 0; }
     virtual uint16_t get_rec(uint8_t iface_num) { return 0; }
+    virtual uint16_t get_lec(uint8_t iface_num) { return 0; }
     virtual uint16_t get_bus_state(uint8_t iface_num) { return 0; }
 
     //Return Total Error Count generated so far

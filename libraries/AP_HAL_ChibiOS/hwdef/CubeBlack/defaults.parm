@@ -5,3 +5,19 @@ BATT_AMP_PERVLT 39.877
 BATT_VOLT_MULT 12.02
 BATT2_AMP_PERVLT 39.877
 BATT2_VOLT_MULT 12.02
+
+# CAN EMI experiment: start the ISR logger at boot and log while disarmed.
+# The validated carrier-board connector maps to physical CAN interface 2.
+# Keep interface 1 disabled so DroneCAN transmissions cannot generate an ACK
+# error flood on an unused connector.
+CAN_EMI_ENABLE 1
+LOG_DISARMED 1
+LOG_BACKEND_TYPE 1
+ARMING_SKIPCHK 0
+CAN_P1_DRIVER 0
+CAN_P1_BITRATE 1000000
+CAN_P2_DRIVER 1
+CAN_P2_BITRATE 1000000
+CAN_D1_PROTOCOL 1
+CAN_D2_PROTOCOL 0
+CAN_D1_UC_NODE 10

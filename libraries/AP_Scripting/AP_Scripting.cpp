@@ -217,6 +217,8 @@ AP_Scripting::AP_Scripting() {
 }
 
 void AP_Scripting::init(void) {
+    // DEBUG-EMI: temporary breadcrumb to diagnose silent scripting startup on CubeBlack
+    GCS_SEND_TEXT(MAV_SEVERITY_INFO, "Scripting: init called, _enable=%d", (int)_enable.get());
     if (!_enable) {
         return;
     }
@@ -258,6 +260,9 @@ void AP_Scripting::init(void) {
                                       "Scripting", SCRIPTING_STACK_SIZE, priority, 0)) {
         GCS_SEND_TEXT(MAV_SEVERITY_ERROR, "Scripting: %s", "failed to start");
         _thread_failed = true;
+    } else {
+        // DEBUG-EMI: temporary breadcrumb
+        GCS_SEND_TEXT(MAV_SEVERITY_INFO, "Scripting: thread_create ok (stack=%u)", (unsigned)SCRIPTING_STACK_SIZE);
     }
 }
 
@@ -295,6 +300,8 @@ MAV_RESULT AP_Scripting::handle_command_int_packet(const mavlink_command_int_t &
 #endif
 
 void AP_Scripting::thread(void) {
+    // DEBUG-EMI: temporary breadcrumb
+    GCS_SEND_TEXT(MAV_SEVERITY_INFO, "Scripting: thread started");
     while (true) {
         // reset flags
         _stop = false;
@@ -302,6 +309,9 @@ void AP_Scripting::thread(void) {
         _init_failed = false;
 
         lua_scripts *lua = NEW_NOTHROW lua_scripts(_script_vm_exec_count, _script_heap_size, _debug_options);
+        // DEBUG-EMI: temporary breadcrumb
+        GCS_SEND_TEXT(MAV_SEVERITY_INFO, "Scripting: lua=%p heap_alloc=%d heap_size=%ld",
+                      (void *)lua, (lua != nullptr) ? (int)lua->heap_allocated() : -1, (long)_script_heap_size.get());
         if (lua == nullptr || !lua->heap_allocated()) {
             GCS_SEND_TEXT(MAV_SEVERITY_CRITICAL, "Scripting: %s", "Unable to allocate memory");
             _init_failed = true;
@@ -560,6 +570,15 @@ uint16_t AP_Scripting::get_rec(uint8_t idx) {
     extern const AP_HAL::HAL &hal;
     if (idx >= HAL_NUM_CAN_IFACES || hal.can[idx] == nullptr) return 0;
     return hal.can[idx]->get_rec(idx);
+}
+
+/**
+ * Global wrapper to read the Last Error Code (LEC) for a specific CAN interface index.
+ */
+uint16_t AP_Scripting::get_lec(uint8_t idx) {
+    extern const AP_HAL::HAL &hal;
+    if (idx >= HAL_NUM_CAN_IFACES || hal.can[idx] == nullptr) return 0;
+    return hal.can[idx]->get_lec(idx);
 }
 
 /**

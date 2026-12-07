@@ -114,3 +114,11 @@ ROMFS io_firmware.bin Tools/IO_Firmware/iofirmware_cube_highpolh.bin
 define AP_IOMCU_PROFILED_SUPPORT_ENABLED 1
 # enable support for dshot on iomcu
 define HAL_WITH_IO_MCU_DSHOT 1
+
+# Dedicated CAN EMI experiment build: parameter storage cannot disable the
+# ISR logger. Lua is not used by the C++ acquisition path; compile it out so
+# stale SCR_ENABLE/SCR_HEAP_SIZE values from the earlier Lua experiment cannot
+# consume the CubeBlack heap and prevent MAVFTP from creating its worker.
+# Remove both defines for a normal CubeBlack firmware build.
+define AP_CAN_EMI_FORCE_ENABLE 1
+define AP_SCRIPTING_ENABLED 0

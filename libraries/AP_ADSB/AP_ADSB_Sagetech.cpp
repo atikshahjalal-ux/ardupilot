@@ -518,7 +518,17 @@ void AP_ADSB_Sagetech::send_msg_GPS()
         // not completely accurate, our time includes leap seconds and time_t should be without
         const time_t time_sec = time_usec / 1000000;
         struct tm tmd {};
+#ifdef _WIN32
+        struct tm* tm = (gmtime_s(&tmd, &time_sec) == 0) ? &tmd : nullptr;
+#else
         struct tm* tm = gmtime_r(&time_sec, &tmd);
+#endif
+
+        if (tm == nullptr) {
+            memset(&pkt.payload[36], ' ', 10);
+            send_msg(pkt);
+            return;
+        }
 
         // format time string
         snprintf((char*)&pkt.payload[36], 11, "%02u%02u%06.3f", tm->tm_hour, tm->tm_min, tm->tm_sec + (time_usec % 1000000) * 1.0e-6);

@@ -230,6 +230,7 @@ public:
 // Accessing TEC, REC and Bus State registers
 uint16_t get_tec(uint8_t iface_num) override;
 uint16_t get_rec(uint8_t iface_num) override;
+uint16_t get_lec(uint8_t iface_num) override;
 uint16_t get_bus_state(uint8_t iface_num) override;
 
 protected:

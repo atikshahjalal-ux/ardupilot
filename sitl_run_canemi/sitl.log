@@ -1,0 +1,7 @@
+Setting SIM_SPEEDUP=1.000000
+Starting sketch 'ArduPlane'
+Starting SITL input
+Using Irlock at port : 9005
+Using \clock topic for DDS timing: disabled
+bind port 5760 for SERIAL0
+bind failed on port 5760 - Address already in use

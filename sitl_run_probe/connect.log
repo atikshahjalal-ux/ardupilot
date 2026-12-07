@@ -1,0 +1,32 @@
+Connecting to tcp:127.0.0.1:5760...
+Connected, waiting for heartbeat...
+EOF on TCP socket
+Attempting reconnect
+[Errno 111] Connection refused sleeping
+[Errno 111] Connection refused sleeping
+Traceback (most recent call last):
+  File "/mnt/e/Masters_Project_Thesis/Coding_Project/ardupilot/./connect_sitl.py", line 12, in <module>
+    master.wait_heartbeat(timeout=10)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/home/shahjalal/.local/lib/python3.14/site-packages/pymavlink/mavutil.py", line 557, in wait_heartbeat
+    return self.recv_match(type='HEARTBEAT', blocking=blocking, timeout=timeout)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/shahjalal/.local/lib/python3.14/site-packages/pymavlink/mavutil.py", line 518, in recv_match
+    m = self.recv_msg()
+  File "/home/shahjalal/.local/lib/python3.14/site-packages/pymavlink/mavutil.py", line 481, in recv_msg
+    s = self.recv(n)
+  File "/home/shahjalal/.local/lib/python3.14/site-packages/pymavlink/mavutil.py", line 1287, in recv
+    self.handle_eof()
+    ~~~~~~~~~~~~~~~^^
+  File "/home/shahjalal/.local/lib/python3.14/site-packages/pymavlink/mavutil.py", line 1271, in handle_eof
+    self.reconnect()
+    ~~~~~~~~~~~~~~^^
+  File "/home/shahjalal/.local/lib/python3.14/site-packages/pymavlink/mavutil.py", line 1312, in reconnect
+    self.do_connect()
+    ~~~~~~~~~~~~~~~^^
+  File "/home/shahjalal/.local/lib/python3.14/site-packages/pymavlink/mavutil.py", line 1254, in do_connect
+    raise e
+  File "/home/shahjalal/.local/lib/python3.14/site-packages/pymavlink/mavutil.py", line 1247, in do_connect
+    self.port.connect(self.destination_addr)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+ConnectionRefusedError: [Errno 111] Connection refused

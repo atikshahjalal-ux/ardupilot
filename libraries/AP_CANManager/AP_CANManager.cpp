@@ -97,6 +97,12 @@ const AP_Param::GroupInfo AP_CANManager::var_info[] = {
     // @User: Advanced
     AP_GROUPINFO("LOGLEVEL", 8, AP_CANManager, _loglevel, AP_CANManager::LOG_NONE),
 
+#if AP_CAN_EMI_LOGGER_ENABLED
+    // @Group: EMI_
+    // @Path: ../AP_CANEmiLogger/AP_CANEmiLogger.cpp
+    AP_SUBGROUPINFO(_emi_logger, "EMI_", 9, AP_CANManager, AP_CANEmiLogger),
+#endif
+
     AP_GROUPEND
 };
 
@@ -128,6 +134,12 @@ void AP_CANManager::init()
 #if AP_CAN_SLCAN_ENABLED
     //Reset all SLCAN related params that needs resetting at boot
     _slcan_interface.reset_params();
+#endif
+
+#if AP_CAN_EMI_LOGGER_ENABLED
+    // start the EMI logger before the interfaces below begin reception so its
+    // ring, drain thread and the DWT cycle counter are ready for the first frame
+    _emi_logger.init();
 #endif
 
     AP_CAN::Protocol drv_type[HAL_MAX_CAN_PROTOCOL_DRIVERS] = {};

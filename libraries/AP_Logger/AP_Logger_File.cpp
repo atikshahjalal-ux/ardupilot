@@ -119,9 +119,9 @@ bool AP_Logger_File::file_exists(const char *filename) const
     struct stat st;
     EXPECT_DELAY_MS(3000);
     if (AP::FS().stat(filename, &st) == -1) {
-        // hopefully errno==ENOENT.  If some error occurs it is
-        // probably better to assume this file exists.
-        return false;
+        // Only ENOENT proves that the name is available.  Treat an SD or
+        // filesystem error as occupied so logging cannot truncate data.
+        return errno != ENOENT;
     }
     return true;
 }
@@ -305,6 +305,13 @@ uint16_t AP_Logger_File::find_oldest_log()
 
 void AP_Logger_File::Prep_MinSpace()
 {
+#if defined(AP_CAN_EMI_FORCE_ENABLE) && AP_CAN_EMI_FORCE_ENABLE
+    // Lab recordings are irreplaceable.  Never delete an earlier run
+    // automatically; the normal open-time free-space check will stop new
+    // logging safely when the card has insufficient space.
+    return;
+#endif
+
     if (hal.util->was_watchdog_reset()) {
         // don't clear space if watchdog reset, it takes too long
         return;
@@ -796,6 +803,26 @@ void AP_Logger_File::start_new_log(void)
     }
 
     uint16_t log_num = find_last_log();
+#if defined(AP_CAN_EMI_FORCE_ENABLE) && AP_CAN_EMI_FORCE_ENABLE
+    // Research runs must never be overwritten.  Advance from LASTLOG and
+    // scan past existing names instead of reusing a log whose size may be
+    // reported as zero while the SD filesystem is becoming ready.
+    bool found_unused_log = false;
+    for (uint16_t i = 0; i < _front.get_max_num_logs(); i++) {
+        log_num++;
+        if (log_num > _front.get_max_num_logs()) {
+            log_num = 1;
+        }
+        if (!log_exists(log_num)) {
+            found_unused_log = true;
+            break;
+        }
+    }
+    if (!found_unused_log) {
+        GCS_SEND_TEXT(MAV_SEVERITY_ERROR, "Logging stopped: no unused log number");
+        return;
+    }
+#else
     // re-use empty logs if possible
     if (_get_log_size(log_num) > 0 || log_num == 0) {
         log_num++;
@@ -803,6 +830,7 @@ void AP_Logger_File::start_new_log(void)
     if (log_num > _front.get_max_num_logs()) {
         log_num = 1;
     }
+#endif
     if (!write_fd_semaphore.take(1)) {
         return;
     }
@@ -864,7 +892,7 @@ bool AP_Logger_File::write_lastlog_file(uint16_t log_num)
     char *fname = _lastlog_file_name();
 
     EXPECT_DELAY_MS(3000);
-    int fd = AP::FS().open(fname, O_WRONLY|O_CREAT);
+    int fd = AP::FS().open(fname, O_WRONLY|O_CREAT|O_TRUNC);
     free(fname);
     if (fd == -1) {
         return false;
@@ -1115,4 +1143,3 @@ void AP_Logger_File::erase_next(void)
 }
 
 #endif // HAL_LOGGING_FILESYSTEM_ENABLED
-

@@ -7,6 +7,7 @@ build generated bindings from bindings.desc for AP_Scripting
 
 from waflib.TaskGen import after_method, before_method, feature
 import os
+import sys
 
 # these are only used for binding generation, not compilation of the library
 BINDING_CFLAGS="-std=c99 -Wno-error=missing-field-initializers -Wall -Werror -Wextra"
@@ -48,10 +49,14 @@ def build(bld):
         docs_rel = relpath(bld,docs)
         docs_command = "-d %s" % docs_rel
 
+    gen_bindings_cmd = './gen-bindings'
+    if sys.platform == 'win32':
+        gen_bindings_cmd = 'gen-bindings'
+
     bld(
         # build the bindings
         source=[bindings, gen_bindings],
-        rule="./gen-bindings -o libraries/AP_Scripting/lua_generated_bindings -i %s %s" % (bindings_rel, docs_command),
+        rule="%s -o libraries/AP_Scripting/lua_generated_bindings -i %s %s" % (gen_bindings_cmd, bindings_rel, docs_command),
         target=[generated_cpp, generated_h],
         group='dynamic_sources',
     )

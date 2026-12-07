@@ -153,11 +153,11 @@ public:
         AP_Scripting_SerialDevice _serialdevice;
     #endif
 
-    // Custom CAN register getters and raw classical CAN frame injector
+    // Custom CAN register getters (bxCAN ESR via the HAL CAN interfaces)
     uint16_t get_tec(uint8_t idx);
     uint16_t get_rec(uint8_t idx);
+    uint16_t get_lec(uint8_t idx);
     uint16_t get_bus_state(uint8_t idx);
-    // bool send_raw_frame_classical(uint8_t idx, uint32_t id, const uint8_t* data);
 
     enum class DebugOption : uint8_t {
         NO_SCRIPTS_TO_RUN = 1U << 0,

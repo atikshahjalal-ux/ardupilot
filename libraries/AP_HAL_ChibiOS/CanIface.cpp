@@ -47,6 +47,7 @@
 #include <AP_Math/AP_Math.h>
 # include <hal.h>
 #include <AP_CANManager/AP_CANManager.h>
+#include <AP_CANEmiLogger/AP_CANEmiLogger.h>
 #include <AP_Common/ExpandingString.h>
 
 # if !defined(STM32H7XX) && !defined(STM32G4)
@@ -59,16 +60,20 @@
 #define CAN1_TX_IRQn           CAN_TX_IRQn
 #define CAN1_RX0_IRQn          CAN_RX0_IRQn
 #define CAN1_RX1_IRQn          CAN_RX1_IRQn
+#define CAN1_SCE_IRQn          CAN_SCE_IRQn
 #define CAN1_TX_IRQ_Handler      STM32_CAN1_TX_HANDLER
 #define CAN1_RX0_IRQ_Handler     STM32_CAN1_RX0_HANDLER
 #define CAN1_RX1_IRQ_Handler     STM32_CAN1_RX1_HANDLER
+#define CAN1_SCE_IRQ_Handler     STM32_CAN1_SCE_HANDLER
 #else
 #define CAN1_TX_IRQ_Handler      STM32_CAN1_TX_HANDLER
 #define CAN1_RX0_IRQ_Handler     STM32_CAN1_RX0_HANDLER
 #define CAN1_RX1_IRQ_Handler     STM32_CAN1_RX1_HANDLER
+#define CAN1_SCE_IRQ_Handler     STM32_CAN1_SCE_HANDLER
 #define CAN2_TX_IRQ_Handler      STM32_CAN2_TX_HANDLER
 #define CAN2_RX0_IRQ_Handler     STM32_CAN2_RX0_HANDLER
 #define CAN2_RX1_IRQ_Handler     STM32_CAN2_RX1_HANDLER
+#define CAN2_SCE_IRQ_Handler     STM32_CAN2_SCE_HANDLER
 #endif // #if defined(STM32F3XX)
 
 #if !defined(HAL_BOOTLOADER_BUILD)
@@ -120,6 +125,22 @@ static inline void handleRxInterrupt(uint8_t phys_index, uint8_t fifo_index)
     }
     if (can_ifaces[iface_index] != nullptr) {
         can_ifaces[iface_index]->handleRxInterrupt(fifo_index, precise_time);
+    }
+}
+
+static inline void handleErrorInterrupt(uint8_t phys_index)
+{
+    const int8_t iface_index = can_iface_to_idx[phys_index];
+    if (iface_index < 0 || iface_index >= HAL_NUM_CAN_IFACES) {
+        return;
+    }
+    if (can_ifaces[iface_index] != nullptr) {
+        can_ifaces[iface_index]->pollErrorFlagsFromISR();
+        // Clear the SCE source after ESR has been sampled. bxCAN clears the
+        // MSR interrupt flags by writing back the value that was read.
+        bxcan::CanType *can = CANIface::Can[iface_index];
+        const uint32_t msr = can->MSR;
+        can->MSR = msr;
     }
 }
 
@@ -466,6 +487,70 @@ void CANIface::handleRxInterrupt(uint8_t fifo_index, uint64_t timestamp_us)
         return;
     }
 
+#if AP_CAN_EMI_LOGGER_ENABLED
+    /*
+     * Deterministic EMI capture: exactly one DWT cycle-counter read and one
+     * ESR snapshot, taken at the top of the interrupt so pollErrorFlagsFromISR()
+     * (which clears ESR below) cannot destroy the error state. The full frame
+     * is copied from the mailbox, which stays frozen until the RFOM release
+     * further down. This path never blocks, never locks and never allocates;
+     * on a full ring the sample is dropped and counted in the CEMO record.
+     */
+    AP_CANEmiLogger *emi = AP_CANEmiLogger::get_singleton();
+    // This test instrumentation currently provides SCE vectors for bxCAN1/2.
+    if (emi != nullptr && emi->enabled() && can_interfaces[self_index_] < 2) {
+        const uint32_t t_cycles = DWT->CYCCNT;
+        const uint32_t esr = can_->ESR;
+        const bxcan::RxMailboxType &mb = can_->RxMailbox[fifo_index];
+
+        CanEmiSample s;
+        s.time_us = timestamp_us;
+        s.t_cycles = t_cycles;
+
+        uint8_t flags = 0;
+        if ((mb.RIR & bxcan::RIR_IDE) == 0) {
+            s.id = (mb.RIR & bxcan::RIR_STID_MASK) >> bxcan::RIR_STID_SHIFT;
+        } else {
+            s.id = (mb.RIR & bxcan::RIR_EXID_MASK) >> bxcan::RIR_EXID_SHIFT;
+            flags |= CAN_EMI_FLAG_IDE;
+        }
+        if ((mb.RIR & bxcan::RIR_RTR) != 0) {
+            flags |= CAN_EMI_FLAG_RTR;
+        }
+        if (fifo_index == 1) {
+            flags |= CAN_EMI_FLAG_FIFO1;
+        }
+        if ((esr & bxcan::ESR_EWGF) != 0) {
+            flags |= CAN_EMI_FLAG_EWGF;
+        }
+        if ((esr & bxcan::ESR_EPVF) != 0) {
+            flags |= CAN_EMI_FLAG_EPVF;
+        }
+        if ((esr & bxcan::ESR_BOFF) != 0) {
+            flags |= CAN_EMI_FLAG_BOFF;
+        }
+        s.flags = flags;
+
+        s.bus = self_index_;
+        s.dlc = uint8_t(mb.RDTR & 0x0F);
+        s.tec = uint8_t((esr & bxcan::ESR_TEC_MASK) >> bxcan::ESR_TEC_SHIFT);
+        s.rec = uint8_t((esr & bxcan::ESR_REC_MASK) >> bxcan::ESR_REC_SHIFT);
+        s.lec = uint8_t((esr & bxcan::ESR_LEC_MASK) >> bxcan::ESR_LEC_SHIFT);
+
+        s.data[0] = uint8_t(0xFF & (mb.RDLR >> 0));
+        s.data[1] = uint8_t(0xFF & (mb.RDLR >> 8));
+        s.data[2] = uint8_t(0xFF & (mb.RDLR >> 16));
+        s.data[3] = uint8_t(0xFF & (mb.RDLR >> 24));
+        s.data[4] = uint8_t(0xFF & (mb.RDHR >> 0));
+        s.data[5] = uint8_t(0xFF & (mb.RDHR >> 8));
+        s.data[6] = uint8_t(0xFF & (mb.RDHR >> 16));
+        s.data[7] = uint8_t(0xFF & (mb.RDHR >> 24));
+
+        emi->push_sample(s);
+        emi->pulse_sync();
+    }
+#endif // AP_CAN_EMI_LOGGER_ENABLED
+
     /*
      * Register overflow as a hardware error
      */
@@ -528,10 +613,29 @@ void CANIface::handleRxInterrupt(uint8_t fifo_index, uint64_t timestamp_us)
 
 void CANIface::pollErrorFlagsFromISR()
 {
-    const uint8_t lec = uint8_t((can_->ESR & bxcan::ESR_LEC_MASK) >> bxcan::ESR_LEC_SHIFT);
+    const uint32_t esr = can_->ESR;
+    const uint8_t lec = uint8_t((esr & bxcan::ESR_LEC_MASK) >> bxcan::ESR_LEC_SHIFT);
     if (lec != 0) {
+#if AP_CAN_EMI_LOGGER_ENABLED
+        AP_CANEmiLogger *emi = AP_CANEmiLogger::get_singleton();
+        if (emi != nullptr && emi->enabled()) {
+            CanEmiSample s{};
+            s.time_us = AP_HAL::micros64();
+            s.t_cycles = DWT->CYCCNT;
+            s.bus = self_index_;
+            s.tec = uint8_t((esr & bxcan::ESR_TEC_MASK) >> bxcan::ESR_TEC_SHIFT);
+            s.rec = uint8_t((esr & bxcan::ESR_REC_MASK) >> bxcan::ESR_REC_SHIFT);
+            s.lec = lec;
+            s.flags = CAN_EMI_FLAG_ERROR;
+            if ((esr & bxcan::ESR_EWGF) != 0) { s.flags |= CAN_EMI_FLAG_EWGF; }
+            if ((esr & bxcan::ESR_EPVF) != 0) { s.flags |= CAN_EMI_FLAG_EPVF; }
+            if ((esr & bxcan::ESR_BOFF) != 0) { s.flags |= CAN_EMI_FLAG_BOFF; }
+            emi->push_sample(s);
+            emi->pulse_sync();
+        }
+#endif
 #if !defined(HAL_BUILD_AP_PERIPH) && !defined(HAL_BOOTLOADER_BUILD)
-        stats.esr = can_->ESR; // Record error status
+        stats.esr = esr; // Record error status
 #endif
         can_->ESR = 0;
 
@@ -722,6 +826,9 @@ void CANIface::initOnce(bool enable_irq)
             nvicEnableVector(CAN1_TX_IRQn,  CORTEX_MAX_KERNEL_PRIORITY);
             nvicEnableVector(CAN1_RX0_IRQn, CORTEX_MAX_KERNEL_PRIORITY);
             nvicEnableVector(CAN1_RX1_IRQn, CORTEX_MAX_KERNEL_PRIORITY);
+#if AP_CAN_EMI_LOGGER_ENABLED
+            nvicEnableVector(CAN1_SCE_IRQn, CORTEX_MAX_KERNEL_PRIORITY);
+#endif
 #endif
             break;
         case 1:
@@ -729,6 +836,9 @@ void CANIface::initOnce(bool enable_irq)
             nvicEnableVector(CAN2_TX_IRQn,  CORTEX_MAX_KERNEL_PRIORITY);
             nvicEnableVector(CAN2_RX0_IRQn, CORTEX_MAX_KERNEL_PRIORITY);
             nvicEnableVector(CAN2_RX1_IRQn, CORTEX_MAX_KERNEL_PRIORITY);
+#if AP_CAN_EMI_LOGGER_ENABLED
+            nvicEnableVector(CAN2_SCE_IRQn, CORTEX_MAX_KERNEL_PRIORITY);
+#endif
 #endif
             break;
         case 2:
@@ -770,6 +880,20 @@ bool CANIface::init(const uint32_t bitrate)
         }
     }
     initOnce(true);
+
+#if AP_CAN_EMI_LOGGER_ENABLED
+    /*
+     * Enable the DWT cycle counter for the EMI capture timestamps. Done here,
+     * before the controller leaves init mode, so CYCCNT is running before the
+     * first RX interrupt can fire. Idempotent across the CAN1/CAN2 init calls.
+     */
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    if ((DWT->CTRL & DWT_CTRL_CYCCNTENA_Msk) == 0) {
+        DWT->CYCCNT = 0;
+        DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+    }
+#endif
+
     /*
      * We need to silence the controller in the first order, otherwise it may interfere with the following operations.
      */
@@ -819,6 +943,13 @@ bool CANIface::init(const uint32_t bitrate)
     can_->IER = bxcan::IER_TMEIE |   // TX mailbox empty
                 bxcan::IER_FMPIE0 |  // RX FIFO 0 is not empty
                 bxcan::IER_FMPIE1;   // RX FIFO 1 is not empty
+#if AP_CAN_EMI_LOGGER_ENABLED
+    AP_CANEmiLogger *emi = AP_CANEmiLogger::get_singleton();
+    if (emi != nullptr && emi->enabled()) {
+        can_->IER |= bxcan::IER_EWGIE | bxcan::IER_EPVIE | bxcan::IER_BOFIE |
+                     bxcan::IER_LECIE | bxcan::IER_ERRIE;
+    }
+#endif
 
     can_->MCR &= ~bxcan::MCR_INRQ;   // Leave init mode
 
@@ -919,6 +1050,16 @@ extern "C"
         handleRxInterrupt(0, 1);
         CH_IRQ_EPILOGUE();
     }
+
+#if AP_CAN_EMI_LOGGER_ENABLED
+    CH_IRQ_HANDLER(CAN1_SCE_IRQ_Handler);
+    CH_IRQ_HANDLER(CAN1_SCE_IRQ_Handler)
+    {
+        CH_IRQ_PROLOGUE();
+        handleErrorInterrupt(0);
+        CH_IRQ_EPILOGUE();
+    }
+#endif
 #endif
 
 #ifdef HAL_CAN_IFACE2_ENABLE
@@ -946,6 +1087,16 @@ extern "C"
         handleRxInterrupt(1, 1);
         CH_IRQ_EPILOGUE();
     }
+
+#if AP_CAN_EMI_LOGGER_ENABLED
+    CH_IRQ_HANDLER(CAN2_SCE_IRQ_Handler);
+    CH_IRQ_HANDLER(CAN2_SCE_IRQ_Handler)
+    {
+        CH_IRQ_PROLOGUE();
+        handleErrorInterrupt(1);
+        CH_IRQ_EPILOGUE();
+    }
+#endif
 #endif
 
 #ifdef HAL_CAN_IFACE3_ENABLE
@@ -975,27 +1126,64 @@ extern "C"
     }
 #endif
 
-// Accessing TEC, REC and Bus State registers for STM32F4 (bxCAN)
-uint16_t ChibiOS::CANIface::get_tec(uint8_t iface_num) {
-    if (can_ == nullptr) return 0;
-    // bxCAN: Transmit Error Counter (TEC) is located in ESR bits [23:16]
-    return (can_->ESR >> 16) & 0xFF; 
-}
-
-uint16_t ChibiOS::CANIface::get_rec(uint8_t iface_num) {
-    if (can_ == nullptr) return 0;
-    // bxCAN: Receive Error Counter (REC) is located in ESR bits [31:24]
-    return (can_->ESR >> 24) & 0xFF;  
-}
-
-uint16_t ChibiOS::CANIface::get_bus_state(uint8_t iface_num) {
-    if (can_ == nullptr) return 0;
-    // bxCAN: LEC (Last Error Code) bits are [6:4], BOFF (Bus-Off) is bit 2, EPVF (Error Passive) is bit 1
-    // We map a lightweight mask to capture states: BOFF and EPVF flags
-    return (can_->ESR & 0x06) >> 1;  
-}
-    
 } // extern "C"
+
+/* Accessing TEC, REC, LEC and Bus State registers (bxCAN ESR).
+ * These are ordinary C++ member functions and must live OUTSIDE the
+ * extern "C" block above -- a class member function cannot have C
+ * linkage (that was the build-breaking error in the first attempt).   */
+uint16_t ChibiOS::CANIface::get_tec(uint8_t iface_num)
+{
+    (void)iface_num;                 /* can_ is already the per-iface pointer */
+    if (can_ == nullptr) {
+        return 0;
+    }
+    /* bxCAN ESR[23:16] = Transmit Error Counter */
+    return (uint16_t)((can_->ESR >> 16) & 0xFFU);
+}
+
+uint16_t ChibiOS::CANIface::get_rec(uint8_t iface_num)
+{
+    (void)iface_num;
+    if (can_ == nullptr) {
+        return 0;
+    }
+    /* bxCAN ESR[31:24] = Receive Error Counter */
+    return (uint16_t)((can_->ESR >> 24) & 0xFFU);
+}
+
+uint16_t ChibiOS::CANIface::get_lec(uint8_t iface_num)
+{
+    (void)iface_num;
+    if (can_ == nullptr) {
+        return 0;
+    }
+    /* bxCAN ESR[6:4] = Last Error Code (0 none, 1 stuff, 2 form, 3 ACK,
+     * 4 bit-recessive, 5 bit-dominant, 6 CRC) -- the EMI fingerprint.   */
+    return (uint16_t)((can_->ESR >> 4) & 0x07U);
+}
+
+uint16_t ChibiOS::CANIface::get_bus_state(uint8_t iface_num)
+{
+    (void)iface_num;
+    if (can_ == nullptr) {
+        return 0;
+    }
+    /* bxCAN ESR flags: BOFF[2] > EPVF[1] > EWGF[0].
+     * Map to the platform-wide convention used by the L431 transmitter:
+     * 0 = error active, 1 = warning (TEC/REC >= 96), 2 = passive, 3 = bus-off. */
+    const uint32_t esr = can_->ESR;
+    if ((esr & (1UL << 2)) != 0U) {
+        return 3U;   /* BOFF  */
+    }
+    if ((esr & (1UL << 1)) != 0U) {
+        return 2U;   /* EPVF  */
+    }
+    if ((esr & 1UL) != 0U) {
+        return 1U;   /* EWGF  */
+    }
+    return 0U;
+}
 
 #endif //!defined(STM32H7XX)
 

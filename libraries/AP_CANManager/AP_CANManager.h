@@ -29,6 +29,8 @@
 
 #include "AP_CAN.h"
 
+#include <AP_CANEmiLogger/AP_CANEmiLogger.h>
+
 class CANSensor;
 
 class AP_CANManager
@@ -157,6 +159,11 @@ private:
     uint8_t _num_drivers;
 #if AP_CAN_SLCAN_ENABLED
     SLCAN::CANIface _slcan_interface;
+#endif
+#if AP_CAN_EMI_LOGGER_ENABLED
+    // ISR-level CAN error-state capture for EMI research; constructed here so
+    // its parameters appear as CAN_EMI_* and it initialises with the CAN bus
+    AP_CANEmiLogger _emi_logger;
 #endif
 
     static AP_CANManager *_singleton;

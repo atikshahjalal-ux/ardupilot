@@ -1,0 +1,21 @@
+Connecting to tcp:127.0.0.1:5760...
+Connected, waiting for heartbeat...
+Heartbeat OK from sys=1 comp=0
+Holding for 5 seconds...
+STATUSTEXT: Barometer 1 calibration complete
+STATUSTEXT: Barometer 2 calibration complete
+STATUSTEXT: Scripting: init called, _enable=1
+STATUSTEXT: Scripting: thread started
+STATUSTEXT: Scripting: thread_create ok (stack=17408)
+STATUSTEXT: Scripting: lua=0x2C000880 heap_alloc=1 heap_size=2
+STATUSTEXT: 04800
+STATUSTEXT: Lua: run() entered, heap_avail=1
+STATUSTEXT: Airspeed 1 calibration started
+STATUSTEXT: ArduPilot Ready
+STATUSTEXT: AHRS: DCM active
+STATUSTEXT: Lua: lua_newstate ok
+STATUSTEXT: Lua: opendir(./scripts) ok
+STATUSTEXT: Lua: run_engine loop start, 0 script(s) queued
+STATUSTEXT: Throttle failsafe off
+STATUSTEXT: Airspeed 1 calibrated
+Done, 308 messages received
